@@ -1,0 +1,35 @@
+package main
+
+const recursionDesired uint16 = 0x0100
+
+type DNSHeader struct {
+	id             uint16
+	flags          uint16
+	numQuestions   uint16
+	numAnswers     uint16
+	numAuthorities uint16
+	numAdditional  uint16
+}
+
+type DNSQuestion struct {
+	name         []byte
+	questionType RecordType
+	classType    ClassType
+}
+
+type RecordType uint16
+
+const (
+	A     RecordType = 1
+	NS    RecordType = 2
+	CNAME RecordType = 5
+	MX    RecordType = 15
+	TXT   RecordType = 16
+	AAAA  RecordType = 28
+)
+
+type ClassType uint16
+
+const (
+	IN ClassType = 1
+)
