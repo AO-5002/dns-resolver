@@ -17,6 +17,14 @@ type DNSQuestion struct {
 	classType    ClassType
 }
 
+type DNSRecord struct {
+	name         []byte
+	questionType RecordType
+	classType    ClassType
+	ttl          uint32
+	data         []byte
+}
+
 type RecordType uint16
 
 const (
