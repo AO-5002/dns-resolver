@@ -66,7 +66,7 @@ func parseDNSRecord(data []byte, offset int) (DNSRecord, int) {
 }
 
 func collectList[T any](data []byte, offset int, size uint16, parse func([]byte, int) (T, int)) ([]T, int) {
-	items := make([]T, size)
+	items := make([]T, 0, size)
 	for range size {
 		var item T
 		item, offset = parse(data, offset)

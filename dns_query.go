@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
+	"math/rand"
+	"net"
 	"strings"
 )
 
@@ -78,4 +80,24 @@ func buildQuery(id uint16, domainName string, recordType RecordType) ([]byte, er
 
 	// Convert both & return the byte payload
 	return append(convertDNSHeaderToBytes(header), convertDNSQuestionToBytes(question)...), nil
+}
+
+func lookupDomain(domainName string, recordType RecordType, conn net.Conn) (DNSPacket, error) {
+	query, err := buildQuery(uint16(rand.Intn(65536)), domainName, recordType)
+	if err != nil {
+		return DNSPacket{}, err
+	}
+
+	// Send our query
+	if _, err := conn.Write(query); err != nil {
+		return DNSPacket{}, err
+	}
+
+	buf := make([]byte, 1024)
+	n, err := conn.Read(buf)
+	if err != nil {
+		return DNSPacket{}, err
+	}
+
+	return parseDNSPacket(buf[:n]), nil
 }

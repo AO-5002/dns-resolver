@@ -3,21 +3,14 @@ package main
 import (
 	"fmt"
 	"log"
-	"math/rand"
 	"net"
 	"time"
 )
 
 func main() {
 
-	// Create our query
-
-	query, err := buildQuery(uint16(rand.Intn(6586)), "google.com", A)
-	if err != nil {
-		fmt.Println("Error building query:", err)
-	}
-
 	// Create UDP connection
+
 	conn, err := net.Dial("udp", "8.8.8.8:53")
 	if err != nil {
 		fmt.Println(err)
@@ -27,22 +20,18 @@ func main() {
 		fmt.Println(err)
 	}
 
-	// Test our query
+	// Lookup query
 
-	if _, err := conn.Write(query); err != nil {
-		log.Fatal(err)
-	}
-
-	buf := make([]byte, 1024)
-	n, err := conn.Read(buf)
+	packet, err := lookupDomain("www.facebook.com", A, conn)
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	packet := parseDNSPacket(buf[:n])
-	for _, r := range packet.answers {
-		fmt.Println(string(r.name), net.IP(r.data))
+	// Print out answers
+
+	for _, v := range packet.answers {
+		fmt.Println(string(v.name), v.ttl, net.IP(v.data))
 	}
 
-	fmt.Printf("%v+", packet)
+	fmt.Printf("%+v", packet)
 }
