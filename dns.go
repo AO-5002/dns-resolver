@@ -25,6 +25,14 @@ type DNSRecord struct {
 	data         []byte
 }
 
+type DNSPacket struct {
+	header      DNSHeader
+	questions   []DNSQuestion
+	answers     []DNSRecord
+	authorities []DNSRecord
+	additionals []DNSRecord
+}
+
 type RecordType uint16
 
 const (

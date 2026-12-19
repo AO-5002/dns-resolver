@@ -38,5 +38,11 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	fmt.Printf("%x\n", buf[:n])
+
+	packet := parseDNSPacket(buf[:n])
+	for _, r := range packet.answers {
+		fmt.Println(string(r.name), net.IP(r.data))
+	}
+
+	fmt.Printf("%v+", packet)
 }

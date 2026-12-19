@@ -17,6 +17,7 @@ func parseDNSHeader(data []byte) DNSHeader {
 	}
 }
 
+// Helper method
 func parseDNSDomain(data []byte, offset int) (string, int) {
 
 	// Unknown amount of labels to our domain therefore we need to loop
@@ -27,11 +28,16 @@ func parseDNSDomain(data []byte, offset int) (string, int) {
 	for {
 		if limiter == 0 {
 			break
-		} else {
-			list = append(list, string(data[offset+1:limiter+1+offset]))
-			offset += limiter + 1
-			limiter = int(data[offset])
+		} else if limiter == 192 {
+			pos := int(data[offset+1])
+			name, _ := parseDNSDomain(data, pos)
+			list = append(list, name)
+			return strings.Join(list, "."), offset + 2
 		}
+
+		list = append(list, string(data[offset+1:limiter+1+offset]))
+		offset += limiter + 1
+		limiter = int(data[offset])
 	}
 
 	return strings.Join(list, "."), offset + 1
@@ -57,4 +63,38 @@ func parseDNSRecord(data []byte, offset int) (DNSRecord, int) {
 		ttl:          binary.BigEndian.Uint32(data[newOffset+4 : newOffset+8]),
 		data:         data[newOffset+10 : newOffset+length+10],
 	}, newOffset + length + 10
+}
+
+func collectList[T any](data []byte, offset int, size uint16, parse func([]byte, int) (T, int)) ([]T, int) {
+	items := make([]T, size)
+	for range size {
+		var item T
+		item, offset = parse(data, offset)
+		items = append(items, item)
+	}
+
+	return items, offset
+}
+
+func parseDNSPacket(data []byte) DNSPacket {
+
+	// Parse for header
+	h := parseDNSHeader(data)
+
+	// This is the initial offset since we know the header is 12-bytes
+	offset := 12
+
+	// Parse for however many expected questions, answers, authorities, and additionals
+	questionList, offset := collectList(data, offset, h.numQuestions, parseDNSQuestion)
+	recordList, offset := collectList(data, offset, h.numAnswers, parseDNSRecord)
+	authoritiesList, offset := collectList(data, offset, h.numAuthorities, parseDNSRecord)
+	additionalList, offset := collectList(data, offset, h.numAdditional, parseDNSRecord)
+
+	return DNSPacket{
+		header:      h,
+		questions:   questionList,
+		answers:     recordList,
+		authorities: authoritiesList,
+		additionals: additionalList,
+	}
 }

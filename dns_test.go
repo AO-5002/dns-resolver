@@ -173,6 +173,24 @@ func TestParseDNSDomain(t *testing.T) {
 			outputDomain: "labelOne.labelTwo.LabelThree.com",
 			outputOffset: 46,
 		},
+		{
+			name: "Pointer to google.com",
+			data: []byte("\x0c\x2f\x81\x80\x00\x01\x00\x01\x00\x00\x00\x00" + // header
+				"\x06google\x03com\x00\x00\x01\x00\x01" + // question
+				"\xc0\x0c\x00\x01\x00\x01"), // record: pointer, type, class
+			offset:       28,
+			outputDomain: "google.com",
+			outputOffset: 30,
+		},
+		{
+			name: "Label then pointer",
+			data: []byte("\x0c\x2f\x81\x80\x00\x01\x00\x01\x00\x00\x00\x00" +
+				"\x06google\x03com\x00\x00\x01\x00\x01" +
+				"\x03www\xc0\x0c\x00\x01\x00\x01"),
+			offset:       28,
+			outputDomain: "www.google.com",
+			outputOffset: 34,
+		},
 	}
 
 	for _, test := range tests {
