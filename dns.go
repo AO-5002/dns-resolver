@@ -1,5 +1,6 @@
 package main
 
+const rootServer string = "198.41.0.4:53"
 const recursionDesired uint16 = 0x0100
 
 type DNSHeader struct {

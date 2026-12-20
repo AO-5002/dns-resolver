@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"net"
 	"testing"
 )
 
@@ -115,5 +116,43 @@ func TestBuildQuery(t *testing.T) {
 				t.Errorf("got %q, want %q", ans, test.output)
 			}
 		})
+	}
+}
+
+func TestSendQuery(t *testing.T) {
+
+	// Setup fake udp-server on our local machine
+	server, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+
+	// Run a goroutine that
+	go func() {
+		buf := make([]byte, 1024)
+		n, addr, err := server.ReadFrom(buf)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		resp := buf[:n]
+		resp[2], resp[3] = 0x81, 0x80
+		resp[7] = 1
+		resp = append(resp, "\xc0\x0c\x00\x01\x00\x01\x00\x00\x01\x2c\x00\x04\x01\x02\x03\x04"...)
+		server.WriteTo(resp, addr)
+	}()
+
+	packet, err := sendQuery(server.LocalAddr().String(), "google.com", A)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(packet.answers) != 1 {
+		t.Fatalf("got %d, want %d", len(packet.answers), 1)
+	}
+
+	if got := net.IP(packet.answers[0].data).String(); got != "1.2.3.4" {
+		t.Errorf("got %s, want 1.2.3.4", got)
 	}
 }

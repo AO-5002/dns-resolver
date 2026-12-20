@@ -21,15 +21,17 @@ func parseDNSHeader(data []byte) DNSHeader {
 func parseDNSDomain(data []byte, offset int) (string, int) {
 
 	// Unknown amount of labels to our domain therefore we need to loop
-
 	var list []string
 	limiter := int(data[offset])
 
 	for {
 		if limiter == 0 {
 			break
-		} else if limiter == 192 {
-			pos := int(data[offset+1])
+		} else if limiter >= 192 {
+
+			// We want to erase the first two-bits of our byte's position
+			pos := int(binary.BigEndian.Uint16(data[offset:offset+2]) & 0x3FFF)
+
 			name, _ := parseDNSDomain(data, pos)
 			list = append(list, name)
 			return strings.Join(list, "."), offset + 2
@@ -54,17 +56,29 @@ func parseDNSQuestion(data []byte, offset int) (DNSQuestion, int) {
 
 func parseDNSRecord(data []byte, offset int) (DNSRecord, int) {
 	domainName, newOffset := parseDNSDomain(data, offset)
-	length := int(binary.BigEndian.Uint16(data[newOffset+8 : newOffset+10]))
+
+	// We need to know how large the payload will be ahead of time
+	payloadLength := int(binary.BigEndian.Uint16(data[newOffset+8 : newOffset+10]))
+	recordType := RecordType(binary.BigEndian.Uint16(data[newOffset : newOffset+2]))
+
+	// If record type is NS (or CNAME), then the record-data will simply be a domain-name that we follow
+	// Otherwise, we return the IP
+	recordData := data[newOffset+10 : newOffset+10+payloadLength]
+	if recordType == NS || recordType == CNAME {
+		target, _ := parseDNSDomain(data, newOffset+10)
+		recordData = []byte(target)
+	}
 
 	return DNSRecord{
 		name:         []byte(domainName),
-		questionType: RecordType(binary.BigEndian.Uint16(data[newOffset : newOffset+2])),
+		questionType: recordType,
 		classType:    ClassType(binary.BigEndian.Uint16(data[newOffset+2 : newOffset+4])),
 		ttl:          binary.BigEndian.Uint32(data[newOffset+4 : newOffset+8]),
-		data:         data[newOffset+10 : newOffset+length+10],
-	}, newOffset + length + 10
+		data:         recordData,
+	}, newOffset + payloadLength + 10
 }
 
+// Simple generic function that handles collecting results & offset from chosen parse-function
 func collectList[T any](data []byte, offset int, size uint16, parse func([]byte, int) (T, int)) ([]T, int) {
 	items := make([]T, 0, size)
 	for range size {
@@ -85,6 +99,7 @@ func parseDNSPacket(data []byte) DNSPacket {
 	offset := 12
 
 	// Parse for however many expected questions, answers, authorities, and additionals
+	// unavoidable code smell here (unless it was avoidable 👀)
 	questionList, offset := collectList(data, offset, h.numQuestions, parseDNSQuestion)
 	recordList, offset := collectList(data, offset, h.numAnswers, parseDNSRecord)
 	authoritiesList, offset := collectList(data, offset, h.numAuthorities, parseDNSRecord)

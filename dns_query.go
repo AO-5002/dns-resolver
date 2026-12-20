@@ -7,6 +7,7 @@ import (
 	"math/rand"
 	"net"
 	"strings"
+	"time"
 )
 
 func convertDNSQuestionToBytes(h DNSQuestion) []byte {
@@ -82,10 +83,21 @@ func buildQuery(id uint16, domainName string, recordType RecordType) ([]byte, er
 	return append(convertDNSHeaderToBytes(header), convertDNSQuestionToBytes(question)...), nil
 }
 
-func lookupDomain(domainName string, recordType RecordType, conn net.Conn) (DNSPacket, error) {
+func sendQuery(ipAddress string, domainName string, recordType RecordType) (DNSPacket, error) {
 	query, err := buildQuery(uint16(rand.Intn(65536)), domainName, recordType)
 	if err != nil {
+		fmt.Println("Error building the query: ", err)
 		return DNSPacket{}, err
+	}
+
+	// Create UDP connection
+	conn, err := net.Dial("udp", ipAddress)
+	if err != nil {
+		fmt.Println(err)
+	}
+	defer conn.Close()
+	if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		fmt.Println(err)
 	}
 
 	// Send our query
@@ -93,6 +105,7 @@ func lookupDomain(domainName string, recordType RecordType, conn net.Conn) (DNSP
 		return DNSPacket{}, err
 	}
 
+	// Receive our data & then parse it into a packet
 	buf := make([]byte, 1024)
 	n, err := conn.Read(buf)
 	if err != nil {
