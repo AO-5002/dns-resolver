@@ -5,7 +5,41 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"strconv"
+	"time"
 )
+
+type CacheEntry struct {
+	ip         net.IP
+	expiryTime time.Time
+}
+
+// Cache related methods
+var cache = make(map[string]CacheEntry)
+
+func createKey(domainName string, recordType RecordType) string {
+	return fmt.Sprintf("%s/%s", domainName, strconv.Itoa(int(recordType)))
+}
+
+func checkCache(domainName string, recordType RecordType) (net.IP, error) {
+
+	s := createKey(domainName, recordType)
+	_, ok := cache[s]
+
+	if ok {
+
+		// Check that it's not expired
+
+		if time.Now().After(cache[s].expiryTime) {
+			delete(cache, s)
+			return nil, errors.New("cache expired")
+		}
+
+		return cache[s].ip, nil
+	}
+
+	return nil, errors.New("no cache")
+}
 
 // Helper methods
 func getNameserver(resp DNSPacket) (string, error) {
@@ -43,6 +77,14 @@ func outputQueryState(resp DNSPacket) {
 
 // Main method
 func resolve(domainName string, recordType RecordType) (net.IP, error) {
+
+	// Check cache before querying
+	ip, _ := checkCache(domainName, recordType)
+	if ip != nil {
+		fmt.Printf("CACHE HIT\n")
+		return ip, nil
+	}
+
 	var nameServer = rootServer
 	for range 20 {
 
@@ -60,6 +102,15 @@ func resolve(domainName string, recordType RecordType) (net.IP, error) {
 		if len(resp.answers) > 0 {
 			for _, r := range resp.answers {
 				if r.questionType == A {
+
+					// Create an entry in the cache
+					currentTime := time.Now()
+					v := CacheEntry{
+						ip:         r.data,
+						expiryTime: currentTime.Add(time.Duration(r.ttl) * time.Second),
+					}
+
+					cache[createKey(domainName, recordType)] = v
 					return r.data, nil
 				}
 			}
