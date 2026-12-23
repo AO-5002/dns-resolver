@@ -1,6 +1,6 @@
 # DNS Resolver
 
-A recursive DNS resolver built from scratch in Go — no standard library resolver used. Sends raw UDP packets, parses binary DNS responses, and walks the delegation chain from root servers down to authoritative nameservers.
+A recursive DNS resolver built from scratch in Go; no standard library resolver used. Sends raw UDP packets, parses binary DNS responses, and walks the delegation chain from root servers down to authoritative nameservers.
 
 ## How it works
 
