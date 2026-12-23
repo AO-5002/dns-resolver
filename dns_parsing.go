@@ -30,6 +30,7 @@ func parseDNSDomain(data []byte, offset int) (string, int) {
 		} else if limiter >= 192 {
 
 			// We want to erase the first two-bits of our byte's position
+			// We now know the byte-position of our domain-name
 			pos := int(binary.BigEndian.Uint16(data[offset:offset+2]) & 0x3FFF)
 
 			name, _ := parseDNSDomain(data, pos)

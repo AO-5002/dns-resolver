@@ -23,13 +23,13 @@ func createKey(domainName string, recordType RecordType) string {
 
 func checkCache(domainName string, recordType RecordType) (net.IP, error) {
 
+	// Errors for debugging purposes
 	s := createKey(domainName, recordType)
 	_, ok := cache[s]
 
 	if ok {
 
 		// Check that it's not expired
-
 		if time.Now().After(cache[s].expiryTime) {
 			delete(cache, s)
 			return nil, errors.New("cache expired")
@@ -66,17 +66,27 @@ func outputQueryState(resp DNSPacket) {
 	ips := make(map[string]net.IP)
 	for _, a := range resp.additionals {
 		if a.questionType == A {
-			ips[string(a.name)] = net.IP(a.data)
+			ips[string(a.name)] = a.data
 		}
 	}
 
 	for _, a := range resp.authorities {
-		fmt.Printf("%s -> %s (%s)\n", a.name, a.data, ips[string(a.data)])
+		fmt.Printf("%s -> %s", a.name, a.data)
+
+		if ip := ips[string(a.data)]; len(ip) > 0 {
+			fmt.Printf(" (%s)\n", ip)
+		} else {
+			fmt.Printf("\n")
+		}
 	}
 }
 
 // Main method
-func resolve(domainName string, recordType RecordType) (net.IP, error) {
+func resolve(domainName string, recordType RecordType, outputFlag int, depth int) (net.IP, error) {
+
+	if depth > 10 {
+		return nil, errors.New("CNAME chain too deep")
+	}
 
 	// Check cache before querying
 	ip, _ := checkCache(domainName, recordType)
@@ -96,12 +106,21 @@ func resolve(domainName string, recordType RecordType) (net.IP, error) {
 		}
 
 		// Output query
-		outputQueryState(resp)
+		if outputFlag > 0 {
+			outputQueryState(resp)
+		}
 
 		// Check if there's answers & if they are a record type of 'A'
 		if len(resp.answers) > 0 {
 			for _, r := range resp.answers {
-				if r.questionType == A {
+				if r.questionType == CNAME {
+					ip, err := resolve(string(r.data), A, outputFlag, depth+1)
+					if err != nil {
+						return nil, err
+					}
+
+					return ip, nil
+				} else if r.questionType == A {
 
 					// Create an entry in the cache
 					currentTime := time.Now()
@@ -111,13 +130,14 @@ func resolve(domainName string, recordType RecordType) (net.IP, error) {
 					}
 
 					cache[createKey(domainName, recordType)] = v
+
 					return r.data, nil
 				}
 			}
 		} else if nsIP, err := getNameserverIP(resp); err == nil {
 			nameServer = nsIP.String() + ":53"
 		} else if nsDomain, err := getNameserver(resp); err == nil {
-			ip, err := resolve(nsDomain, A)
+			ip, err := resolve(nsDomain, A, outputFlag, depth+1)
 			if err != nil {
 				return nil, err
 			}
