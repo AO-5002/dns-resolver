@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"fmt"
-	"log"
 	"net"
 	"strconv"
 	"time"
@@ -95,58 +94,22 @@ func resolve(domainName string, recordType RecordType, outputFlag int, depth int
 		return ip, nil
 	}
 
-	var nameServer = rootServer
-	for range 20 {
+	resp, err := sendQueryDoH(cloudflareDoH, domainName, recordType)
+	if err != nil {
+		return nil, err
+	}
 
-		// Query nameserver for domainName
-		resp, err := sendQuery(nameServer, domainName, recordType)
-		if err != nil {
-			log.Println(err)
-			return nil, err
-		}
-
-		// Output query
-		if outputFlag > 0 {
-			outputQueryState(resp)
-		}
-
-		// Check if there's answers & if they are a record type of 'A'
-		if len(resp.answers) > 0 {
-			for _, r := range resp.answers {
-				if r.questionType == CNAME {
-					ip, err := resolve(string(r.data), A, outputFlag, depth+1)
-					if err != nil {
-						return nil, err
-					}
-
-					return ip, nil
-				} else if r.questionType == A {
-
-					// Create an entry in the cache
-					currentTime := time.Now()
-					v := CacheEntry{
-						ip:         r.data,
-						expiryTime: currentTime.Add(time.Duration(r.ttl) * time.Second),
-					}
-
-					cache[createKey(domainName, recordType)] = v
-
-					return r.data, nil
-				}
+	for _, r := range resp.answers {
+		if r.questionType == CNAME {
+			return resolve(string(r.data), A, outputFlag, depth+1)
+		} else if r.questionType == A {
+			cache[createKey(domainName, recordType)] = CacheEntry{
+				ip:         r.data,
+				expiryTime: time.Now().Add(time.Duration(r.ttl) * time.Second),
 			}
-		} else if nsIP, err := getNameserverIP(resp); err == nil {
-			nameServer = nsIP.String() + ":53"
-		} else if nsDomain, err := getNameserver(resp); err == nil {
-			ip, err := resolve(nsDomain, A, outputFlag, depth+1)
-			if err != nil {
-				return nil, err
-			}
-
-			nameServer = ip.String() + ":53"
-		} else {
-			return nil, errors.New("cannot find IP address")
+			return r.data, nil
 		}
 	}
 
-	return nil, errors.New("too many steps")
+	return nil, errors.New("cannot find IP address")
 }
